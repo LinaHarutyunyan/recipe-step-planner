@@ -1,23 +1,23 @@
 import json
 import os
 
-from cooking_step import CookingStep
-from step_manager import add_step
-from planner import build_stages
+from node import Node
+from registry import add_node
+from scheduler import build_layers
 
-DATA_FILE = "recipe.json"
+DATA_FILE = "data.json"
 
 
-def save_steps(steps, filename=DATA_FILE):
+def save_nodes(nodes, filename=DATA_FILE):
     data = {
-        "steps": [
+        "nodes": [
             {
-                "id": step.step_id,
-                "name": step.name,
-                "duration": step.duration,
-                "depends_on": step.dependencies,
+                "id": node.node_id,
+                "label": node.label,
+                "weight": node.weight,
+                "links_on": node.parents,
             }
-            for step in steps
+            for node in nodes
         ]
     }
 
@@ -25,8 +25,8 @@ def save_steps(steps, filename=DATA_FILE):
         json.dump(data, file, indent=2, ensure_ascii=False)
 
 
-def load_steps(filename=DATA_FILE):
-    # first run: no file yet, start with an empty recipe
+def load_nodes(filename=DATA_FILE):
+    # first run: no file yet, start empty
     if not os.path.exists(filename):
         return []
 
@@ -34,29 +34,29 @@ def load_steps(filename=DATA_FILE):
         with open(filename, "r", encoding="utf-8") as file:
             data = json.load(file)
 
-        steps = []
-        for item in data["steps"]:
-            step = CookingStep(
+        nodes = []
+        for item in data["nodes"]:
+            node = Node(
                 item["id"],
-                item["name"],
-                item["duration"],
-                item["depends_on"],
+                item["label"],
+                item["weight"],
+                item["parents"],
             )
-            add_step(steps, step)
+            add_node(nodes, node)
 
     except (json.JSONDecodeError, KeyError, TypeError):
         raise ValueError(f"File {filename} is corrupted or has a wrong format")
 
-    # every dependency must point to an existing step
-    ids = {step.step_id for step in steps}
-    for step in steps:
-        for dep in step.dependencies:
-            if dep not in ids:
+    # every parent must point to an existing node
+    ids = {node.node_id for node in nodes}
+    for node in nodes:
+        for parent in node.parents:
+            if parent not in ids:
                 raise ValueError(
-                    f"{step.step_id} depends on unknown step {dep}"
+                    f"{node.node_id} depends on unknown ID {parent}"
                 )
 
-    # a hand-edited file could contain a cycle
-    build_stages(steps)
+    # a hand-edited file could contain a loop
+    build_layers(nodes)
 
-    return steps
+    return nodes

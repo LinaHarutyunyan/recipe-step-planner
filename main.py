@@ -1,24 +1,24 @@
 import argparse
 import sys
 
-from cooking_step import CookingStep
-from step_manager import (
-    add_step,
-    remove_step,
-    list_steps,
-    add_dependency,
+from node import Node
+from registry import (
+    add_node,
+    remove_node,
+    show_nodes,
+    add_edge,
     next_id,
 )
-from storage import load_steps, save_steps
-from planner import print_plan
+from storage import load_nodes, save_nodes
+from scheduler import print_schedule
 
 
-def ask_duration():
-    text = input("Enter duration in minutes: ")
+def ask_weight():
+    text = input("Enter weight: ")
     try:
         return float(text)
     except ValueError:
-        raise ValueError("Duration must be a number")
+        raise ValueError("Weight must be a number")
 
 
 def ask_id(prompt):
@@ -26,68 +26,68 @@ def ask_id(prompt):
     try:
         return int(text)
     except ValueError:
-        raise ValueError("Step ID must be a whole number")
+        raise ValueError("ID must be a whole number")
 
 
 # ---- actions (used by both the commands and the menu) ----
 
-def do_add(steps, name, duration, filename):
-    step_id = next_id(steps)
-    add_step(steps, CookingStep(step_id, name, duration))
-    save_steps(steps, filename)
-    print(f"Step added successfully with ID {step_id}.")
+def do_add(nodes, label, weight, filename):
+    node_id = next_id(nodes)
+    add_node(nodes, Node(node_id, label, weight))
+    save_nodes(nodes, filename)
+    print(f"Added with ID {node_id}.")
 
 
-def do_remove(steps, step_id, filename):
-    if remove_step(steps, step_id):
-        save_steps(steps, filename)
-        print("Step removed successfully.")
+def do_remove(nodes, node_id, filename):
+    if remove_node(nodes, node_id):
+        save_nodes(nodes, filename)
+        print("Removed successfully.")
     else:
-        print("Step not found.")
+        print("Not found.")
 
 
-def do_depend(steps, step_id, dependency_id, filename):
-    if add_dependency(steps, step_id, dependency_id):
-        save_steps(steps, filename)
-        print("Dependency added successfully.")
+def do_link(nodes, node_id, parent_id, filename):
+    if add_edge(nodes, node_id, parent_id):
+        save_nodes(nodes, filename)
+        print("Link added successfully.")
     else:
-        print("That dependency already exists.")
+        print("That link already exists.")
 
 
 # ---- interactive menu (no arguments) ----
 
-def run_menu(steps, filename):
+def run_menu(nodes, filename):
     while True:
-        print("\n--- Recipe Planner ---")
-        print("1. Add cooking step")
-        print("2. Remove cooking step")
-        print("3. List cooking steps")
-        print("4. Add dependency")
-        print("5. Show cooking plan")
+        print("\n--- Menu ---")
+        print("1. Add node")
+        print("2. Remove node")
+        print("3. List nodes")
+        print("4. Add link")
+        print("5. Show schedule")
         print("6. Exit")
 
         choice = input("Choose an option: ").strip()
 
         try:
             if choice == "1":
-                name = input("Enter step name: ")
-                duration = ask_duration()
-                do_add(steps, name, duration, filename)
+                label = input("Enter label: ")
+                weight = ask_weight()
+                do_add(nodes, label, weight, filename)
 
             elif choice == "2":
-                step_id = ask_id("Enter step ID to remove: ")
-                do_remove(steps, step_id, filename)
+                node_id = ask_id("Enter ID to remove: ")
+                do_remove(nodes, node_id, filename)
 
             elif choice == "3":
-                list_steps(steps)
+                show_nodes(nodes)
 
             elif choice == "4":
-                step_id = ask_id("Enter the step ID that depends on another: ")
-                dependency_id = ask_id("Enter the required step ID: ")
-                do_depend(steps, step_id, dependency_id, filename)
+                node_id = ask_id("Enter the ID that needs another: ")
+                parent_id = ask_id("Enter the required ID: ")
+                do_link(nodes, node_id, parent_id, filename)
 
             elif choice == "5":
-                print_plan(steps)
+                print_schedule(nodes)
 
             elif choice == "6":
                 print("Goodbye!")
@@ -104,30 +104,29 @@ def run_menu(steps, filename):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="Cooking Recipe Step Planner. "
-                    "Run without a command to open the interactive menu."
+        description="Run without a command to open the interactive menu."
     )
     parser.add_argument(
-        "--file", default="recipe.json",
-        help="JSON file with the recipe (default: recipe.json)",
+        "--file", default="data.json",
+        help="JSON data file (default: data.json)",
     )
 
     sub = parser.add_subparsers(dest="command")
 
-    p_add = sub.add_parser("add", help="add a cooking step")
-    p_add.add_argument("name", help='step name, in quotes if it has spaces')
-    p_add.add_argument("duration", type=float, help="duration in minutes")
+    p_add = sub.add_parser("add", help="add a node")
+    p_add.add_argument("label", help='label, in quotes if it has spaces')
+    p_add.add_argument("weight", type=float, help="positive number")
 
-    p_remove = sub.add_parser("remove", help="remove a cooking step")
-    p_remove.add_argument("step_id", type=int, help="ID of the step")
+    p_remove = sub.add_parser("remove", help="remove a node")
+    p_remove.add_argument("node_id", type=int, help="ID of the node")
 
-    sub.add_parser("list", help="list all cooking steps")
+    sub.add_parser("list", help="list all nodes")
 
-    p_dep = sub.add_parser("depend", help="step X needs step Y to be done first")
-    p_dep.add_argument("step_id", type=int, help="the step that waits (X)")
-    p_dep.add_argument("needs_id", type=int, help="the step that must be done first (Y)")
+    p_link = sub.add_parser("link", help="node X needs node Y to be done first")
+    p_link.add_argument("node_id", type=int, help="the node that waits (X)")
+    p_link.add_argument("needs_id", type=int, help="the node that must be done first (Y)")
 
-    sub.add_parser("plan", help="show cooking order, parallel stages and total time")
+    sub.add_parser("schedule", help="show order, layers and total")
 
     return parser
 
@@ -137,20 +136,20 @@ def main():
     args = parser.parse_args()
 
     try:
-        steps = load_steps(args.file)
+        nodes = load_nodes(args.file)
 
         if args.command is None:
-            run_menu(steps, args.file)
+            run_menu(nodes, args.file)
         elif args.command == "add":
-            do_add(steps, args.name, args.duration, args.file)
+            do_add(nodes, args.label, args.weight, args.file)
         elif args.command == "remove":
-            do_remove(steps, args.step_id, args.file)
+            do_remove(nodes, args.node_id, args.file)
         elif args.command == "list":
-            list_steps(steps)
-        elif args.command == "depend":
-            do_depend(steps, args.step_id, args.needs_id, args.file)
-        elif args.command == "plan":
-            print_plan(steps)
+            show_nodes(nodes)
+        elif args.command == "link":
+            do_link(nodes, args.node_id, args.needs_id, args.file)
+        elif args.command == "schedule":
+            print_schedule(nodes)
 
     except ValueError as error:
         print("Error:", error)
