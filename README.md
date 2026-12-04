@@ -28,7 +28,7 @@ python main.py link 3 1
 python main.py schedule
 ```
 
-Use another data file (the option goes before the command):
+Use different data file (place this option before the command):
 
 ```
 python main.py --file other.json list
